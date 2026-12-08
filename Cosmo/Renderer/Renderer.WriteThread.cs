@@ -1,5 +1,5 @@
 ﻿using System.Diagnostics;
-
+using System.Text.Unicode;
 using Utf8StringInterpolation;
 
 namespace Cosmo;
@@ -14,7 +14,7 @@ public unsafe partial class Renderer
 	private Utf8StringBuffer FrontWriteBuffer => WriteBuffers.FrontBuffer;
 	private Utf8StringBuffer BackWriteBuffer => WriteBuffers.BackBuffer;
 
-	private Action<ReadOnlyMemory<byte>> PlatformWriteStdout;
+	private readonly Action<ReadOnlyMemory<byte>> PlatformWriteStdout;
 
 	/// <summary>
 	/// Limits the thread responsible for writing to stdout to run at the specified number of iterations per second
@@ -24,20 +24,20 @@ public unsafe partial class Renderer
 
     private void WriteThreadProc()
 	{
-	loop_start:
+        //ThreadAffinity.PinCurrentThread(2);
+
+    loop_start:
 		var WriteThreadStartTicks = Stopwatch.GetTimestamp();
 
-		WriteThreadWait = ExecuteTimed(delegate
-		{
-			while (!DoWrite) Thread.Yield();
-		});
+		WriteThreadWait = ExecuteTimed(() => { while (!Volatile.Read(ref DoWrite)) Thread.Yield(); });
+        //WriteThreadWait = ExecuteTimed(() => SpinWait.SpinUntil(() => Volatile.Read(ref DoWrite)));
 
-		if (FrontWriteBuffer.WrittenCount != 0)
+        if (FrontWriteBuffer.WrittenCount != 0)
 			PlatformWriteStdout(FrontWriteBuffer.WrittenMemory);
 
-		DoWrite = false;
+		Volatile.Write(ref DoWrite, false);
 
-		var WriteThreadElapsed = Stopwatch.GetElapsedTime(WriteThreadStartTicks);
+        var WriteThreadElapsed = Stopwatch.GetElapsedTime(WriteThreadStartTicks);
 
 		if (FrameRateLimiterEnabled)
 			Thread.Sleep(10);

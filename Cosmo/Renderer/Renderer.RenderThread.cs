@@ -23,17 +23,16 @@ public unsafe partial class Renderer
 
     private void RenderThreadProc()
 	{
+		//ThreadAffinity.PinCurrentThread(1);
+
 	loop_start:
 		var RenderThreadStartTicks = Stopwatch.GetTimestamp();
 
-		RenderThreadMTWait = ExecuteTimed(delegate
-		{
-			while (!DoRender) Thread.Yield();
-		});
+		RenderThreadMTWait = ExecuteTimed(() => { while (!Volatile.Read(ref DoRender)) Thread.Yield(); });
+        //RenderThreadMTWait = ExecuteTimed(() => SpinWait.SpinUntil(() => Volatile.Read(ref DoRender)));
 
-		WriteBuffers.BackBuffer = Utf8String.CreateWriter(out var writer);
+        WriteBuffers.BackBuffer = Utf8String.CreateWriter(out var writer);
 
-		//RenderPixels(ref writer);
 		var clearEnumerator = FrontBuffer.ToClear.Keys.GetEnumerator();
 		var drawEnumerator = FrontBuffer.ToDraw.Values.GetEnumerator();
 
@@ -42,9 +41,6 @@ public unsafe partial class Renderer
 			var NewPixel = new Pixel(clearEnumerator.Current, ' ', DefaultForeground, DefaultBackground, 0);
 			RenderPixel(in NewPixel, ref writer);
 		}
-
-		//	while (clearEnumerator.MoveNext())
-		//		RenderClearPixel(clearEnumerator.Current, ref writer);
 
 		while (drawEnumerator.MoveNext())
 		{
@@ -55,44 +51,26 @@ public unsafe partial class Renderer
 		writer.Flush(); // Fill buffer with writer contents
 		writer.Dispose();
 
-		RenderThreadWTWait = ExecuteTimed(delegate
-		{
-			while (DoWrite) Thread.Yield();
-		});
+		RenderThreadWTWait = ExecuteTimed(() => { while (Volatile.Read(ref DoWrite)) Thread.Yield(); });
+		//RenderThreadWTWait = ExecuteTimed(() => SpinWait.SpinUntil(() => !Volatile.Read(ref DoWrite)));
 
 		WriteBuffers.Swap();
 
-		DoWrite = true;
+		//DoWrite = true;
+		//DoRender = false;
 
-		DoRender = false;
+		Volatile.Write(ref DoWrite, true);
+		Volatile.Write(ref DoRender, false);
+
+		//WTStart.Set();
+		//RTDone.Set();
 
 		var RenderThreadElapsed = Stopwatch.GetElapsedTime(RenderThreadStartTicks);
 
         if (FrameRateLimiterEnabled)
             Thread.Sleep(10);
 
-		//Sleep(TimeSpan.FromSeconds(1.0 / RenderThreadLimiter) - RenderThreadElapsed, ref RenderThreadSleepState);
-
 		goto loop_start;
-	}
-
-	private void RenderPixels(ref Utf8StringWriter<ArrayBufferWriter<byte>> writer)
-	{
-		var clearEnumerator = FrontBuffer.ToClear.Keys.GetEnumerator();
-		var drawEnumerator = FrontBuffer.ToDraw.Values.GetEnumerator();
-
-		while (clearEnumerator.MoveNext())
-		{
-			var NewPixel = new Pixel(clearEnumerator.Current, ' ', DefaultForeground, DefaultBackground, 0);
-			RenderPixel(in NewPixel, ref writer);
-		}
-			//RenderClearPixel(clearEnumerator.Current, ref writer);
-
-		while (drawEnumerator.MoveNext())
-		{
-			var NewPixel = drawEnumerator.Current;
-			RenderPixel(in NewPixel, ref writer);
-		}
 	}
 
 	private Pixel LastPixel;
@@ -135,31 +113,5 @@ public unsafe partial class Renderer
 
 		writer.Append(NewPixel.Character);
 		LastPixel = NewPixel;
-	}
-
-	//[MethodImpl(MethodImplOptions.AggressiveOptimization)]
-	private void RenderClearPixel(int CurrentIndex, ref Utf8StringWriter<ArrayBufferWriter<byte>> writer)
-	{
-		var LastIndex = LastPixel.Index;
-		//var CurrentIndex = NewPixel.Index;
-
-		// First, handle position
-		if (CurrentIndex - LastIndex != 1)
-		{
-			if (GetY(LastIndex) == GetY(CurrentIndex) && CurrentIndex > LastIndex)
-			{
-				int count = CurrentIndex - LastIndex - 1;
-				writer.AppendFormat($"\u001b[{count}C");            // If indices are on same line and spaced further than 1 cell apart, shift right
-			}
-			else
-			{
-				(int Y, int X) = Math.DivRem(CurrentIndex, Width);
-				writer.AppendFormat($"\u001b[{Y + 1};{X + 1}H");    // If anywhere else, set absolute position
-			}
-		}
-
-		writer.Append(' ');
-
-		LastPixel = new Pixel(CurrentIndex, ' ', Color24.White, Color24.Black, 0);
 	}
 }

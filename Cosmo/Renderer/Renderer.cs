@@ -49,18 +49,20 @@ public unsafe partial class Renderer
 				libcWrite(1, (byte*) hBuffer.Pointer, (uint) Buffer.Length);
 			};
 		}
-		#endregion
-		
-		// This sounds kinda british...
-		#region Threading Init
-		RenderThread = new(RenderThreadProc)
+        #endregion
+
+        // This sounds kinda british...
+        #region Threading Init
+        //ThreadAffinity.PinCurrentThread(0);
+
+        RenderThread = new(RenderThreadProc)
 		{
 			Name = "Render Thread",
 			IsBackground = true,
 			Priority = ThreadPriority.AboveNormal
 		};
-		
-		WriteThread = new(WriteThreadProc)
+
+        WriteThread = new(WriteThreadProc)
 		{
 			Name = "Write Thread",
 			IsBackground = true,
@@ -94,7 +96,7 @@ public unsafe partial class Renderer
 	/// <param name="NewHeight">The new height</param>
 	public void Resize(int NewWidth = 0, int NewHeight = 0)
 	{
-		while (DoRender);
+		while (Volatile.Read(ref DoRender));
 
 		if (NewWidth == 0)
 			NewWidth = Console.WindowWidth;
@@ -169,68 +171,18 @@ public unsafe partial class Renderer
             // empty for now :P
         };
 
-    private void Sleep(TimeSpan Time, ref SleepState s)
-    {
-        double RemainingSeconds = Time.TotalSeconds;
-        TimeSpan observed;
-        int powersaving_count = 0;
+	public int SpinWaitIterations { get; set; } = 10;
 
-        // Power saving section
-        var powersaving_time_start = Stopwatch.GetTimestamp();
-        PlatformEnableHighResolutionTiming();
-
-        do
-        {
-            var start = Stopwatch.GetTimestamp();
-            Thread.Yield();
-            observed = Stopwatch.GetElapsedTime(start);
-
-            RemainingSeconds -= observed.TotalSeconds;
-
-            s.estimate = UpdateEstimate(observed, ref s);
-
-            powersaving_count++;
-        }
-        while (RemainingSeconds > s.estimate);
-
-        PlatformDisableHighResolutionTiming();
-        var powersaving_time = Stopwatch.GetElapsedTime(powersaving_time_start);
-
-        // Spin lock section
-        var spinlock_time_start = Stopwatch.GetTimestamp();
-
-        int spinlock_count = 0;
-        var spin_lock_start = Stopwatch.GetTimestamp();
-        while (Stopwatch.GetElapsedTime(spin_lock_start).TotalSeconds < RemainingSeconds) spinlock_count++;
-
-        var spinlock_time = Stopwatch.GetElapsedTime(spinlock_time_start);
-
-        var total_sleep_time = powersaving_time.TotalSeconds + spinlock_time.TotalSeconds;
-    }
-
-    // local helper function (thank you https://blog.bearcats.nl/accurate-sleep-function/)
-    private double UpdateEstimate(TimeSpan observed, ref SleepState s)
-    {
-        double delta = observed.TotalSeconds - s.mean;
-        s.count++;
-        s.mean += delta / s.count;
-        s.m2 += delta * (observed.TotalSeconds - s.mean);
-        double stddev = Math.Sqrt(s.m2 / (s.count - 1));
-        return s.mean + stddev;
-    }
-	
-	public void Flush()
+    public void Flush()
 	{
 		// Time our wait for the render thread to finish
-		MainThreadWait = ExecuteTimed(delegate
-		{
-			while (DoRender) Thread.Yield();
-		});
+		MainThreadWait = ExecuteTimed(() => { while (Volatile.Read(ref DoRender)) Thread.Yield(); });
+		//MainThreadWait = ExecuteTimed(() => SpinWait.SpinUntil(() => !Volatile.Read(ref DoRender)));
 		
 		RenderBuffers.Swap();
-		
-		DoRender = true;
-		
+
+		Volatile.Write(ref DoRender, true);
+
 		BackBuffer.ToClear.Clear();
 		BackBuffer.ToDraw.Clear();
 		BackBuffer.ToSkip.Clear();
@@ -255,7 +207,7 @@ public unsafe partial class Renderer
 		InitScreen();
 	}
 
-	public string[,] StyleTransitionSequences = new string[256,256];
+	private readonly string[,] StyleTransitionSequences = new string[256,256];
 
 	private void PrecacheSequences()
 	{
