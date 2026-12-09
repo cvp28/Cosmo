@@ -25,8 +25,7 @@ public static class CodeHelper
 		Style.Inverted		=> 0b00100000,
 		Style.CrossedOut	=> 0b01000000,
 
-		Style.None			=> 0b00000000,
-		_						=> 0b00000000
+		_					=> 0b00000000
 	};
 	
 	public static byte GetCode(this Style Style) => Style switch
@@ -39,8 +38,7 @@ public static class CodeHelper
 		Style.Inverted		=> 7,
 		Style.CrossedOut	=> 9,
 
-		Style.None			=> 0,
-		_						=> 0
+		_					=> 0
 	};
 	
 	public static byte GetResetCode(this Style Style) => Style switch
@@ -53,7 +51,6 @@ public static class CodeHelper
 		Style.Inverted		=> 27,
 		Style.CrossedOut	=> 29,
 
-		Style.None			=> 0,
-		_						=> 0
+		_					=> 0
 	};
 }

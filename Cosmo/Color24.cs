@@ -1,11 +1,8 @@
-﻿using System.Buffers;
-using System.Text.Json.Serialization;
-
-using Utf8StringInterpolation;
+﻿using System.Text.Unicode;
 
 namespace Cosmo;
 
-public readonly struct Color24
+public readonly struct Color24(byte Red, byte Green, byte Blue)
 {
 	public byte R => (byte) (_hash >> 16);
 
@@ -15,21 +12,17 @@ public readonly struct Color24
 
 	// Stores RGB into a single 32-bit number
 	// Red -> Green -> Blue
-	private readonly int _hash;
+	private readonly int _hash = Red << 16 | Green << 8 | Blue;
 
-	[JsonConstructor]
-	public Color24(byte Red, byte Green, byte Blue)
+	public void AsForegroundVT(Span<byte> buffer, out int written)
 	{
-        _hash = Red << 16 | Green << 8 | Blue;
+		if (!Utf8.TryWrite(buffer, $"\u001b[38;2;{R};{G};{B}m", out written))
+			throw new InvalidOperationException("Failed to write foreground color sequence");
 	}
-	
-	public void AsForegroundVT(ref Utf8StringWriter<ArrayBufferWriter<byte>> sb)
+	public void AsBackgroundVT(Span<byte> buffer, out int written)
 	{
-		sb.AppendFormat($"\u001b[38;2;{R};{G};{B}m");
-	}
-	public void AsBackgroundVT(ref Utf8StringWriter<ArrayBufferWriter<byte>> sb)
-	{
-		sb.AppendFormat($"\u001b[48;2;{R};{G};{B}m");
+		if (!Utf8.TryWrite(buffer, $"\u001b[48;2;{R};{G};{B}m", out written))
+			throw new InvalidOperationException("Failed to write background color sequence");
 	}
 
 	public static bool operator==(Color24 first, Color24 second) => first.GetHashCode() == second.GetHashCode();

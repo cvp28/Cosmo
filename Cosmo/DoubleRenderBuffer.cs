@@ -7,7 +7,7 @@ internal class RenderBuffer
 {
 	// Contains 
 	internal PooledDictionary<int, Pixel> ToClear { get; private set; }
-	
+
 	/// <summary>
 	/// Contains pixels currently on the screen that will persist to the next frame
 	/// </summary>
@@ -31,19 +31,19 @@ internal class RenderBuffer
 /// </summary>
 internal class DoubleRenderBuffer
 {
-	private RenderBuffer _FrameBuffer1;
-	private RenderBuffer _FrameBuffer2;
+	private RenderBuffer _RenderBuffer1;
+	private RenderBuffer _RenderBuffer2;
 	
 	internal RenderBuffer FrontBuffer { get; private set; }
 	internal RenderBuffer BackBuffer { get; private set; }
 	
 	internal DoubleRenderBuffer(int Capacity = 1000)
 	{
-		_FrameBuffer1 = new(Capacity);
-		_FrameBuffer2 = new(Capacity);
+		_RenderBuffer1 = new(Capacity);
+		_RenderBuffer2 = new(Capacity);
 		
-		FrontBuffer = _FrameBuffer1;
-		BackBuffer = _FrameBuffer2;
+		FrontBuffer = _RenderBuffer1;
+		BackBuffer = _RenderBuffer2;
 	}
 	
 	internal void Swap() => (FrontBuffer, BackBuffer) = (BackBuffer, FrontBuffer);

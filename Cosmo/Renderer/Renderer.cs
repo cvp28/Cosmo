@@ -2,8 +2,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
-using Utf8StringInterpolation;
-
 namespace Cosmo;
 
 public unsafe partial class Renderer
@@ -22,12 +20,6 @@ public unsafe partial class Renderer
 		Width = Console.WindowWidth;
 		Height = Console.WindowHeight;
 
-		RenderThreadSleepState = new();
-		WriteThreadSleepState = new();
-
-		RenderThreadLimiter = 0;
-		WriteThreadLimiter = 0;
-
 		PrecacheSequences();
 
 		#region Platform-specific Writing Delegates
@@ -35,25 +27,25 @@ public unsafe partial class Renderer
 		{
 			var Handle = k32GetStdHandle(-11);
 			
-			PlatformWriteStdout = delegate (ReadOnlyMemory<byte> Buffer)
+			PlatformWriteStdout = delegate (ReadOnlyMemory<byte> Buffer, int Length)
 			{
 				using var hBuffer = Buffer.Pin();
-				k32WriteFile(Handle, (byte*) hBuffer.Pointer, (uint) Buffer.Length, out _, nint.Zero);
+				k32WriteFile(Handle, (byte*) hBuffer.Pointer, (uint) Length, out _, nint.Zero);
 			};
 		}
 		else if (OperatingSystem.IsLinux())
 		{
-			PlatformWriteStdout = delegate (ReadOnlyMemory<byte> Buffer)
+			PlatformWriteStdout = delegate (ReadOnlyMemory<byte> Buffer, int Length)
 			{
 				using var hBuffer = Buffer.Pin();
-				libcWrite(1, (byte*) hBuffer.Pointer, (uint) Buffer.Length);
+				libcWrite(1, (byte*) hBuffer.Pointer, (uint) Length);
 			};
 		}
         #endregion
 
         // This sounds kinda british...
         #region Threading Init
-        //ThreadAffinity.PinCurrentThread(0);
+        ThreadAffinity.PinCurrentThread(0);
 
         RenderThread = new(RenderThreadProc)
 		{
@@ -75,8 +67,6 @@ public unsafe partial class Renderer
 
 		InitScreen();
 	}
-	
-	
 	
 	private void InitScreen()
 	{
@@ -142,42 +132,17 @@ public unsafe partial class Renderer
 	public TimeSpan WriteThreadWait { get; private set; }
 	
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	private TimeSpan ExecuteTimed(Action ActionToMeasure)
+	private static TimeSpan ExecuteTimed(Action ActionToMeasure)
 	{
 		var start = Stopwatch.GetTimestamp();
 		ActionToMeasure();
 		return Stopwatch.GetElapsedTime(start);
 	}
 
-    private static Action PlatformEnableHighResolutionTiming = OperatingSystem.IsWindows() ?
-        delegate    // Windows Impl
-        {
-            winmmTimeBeginPeriod(1);
-        }
-		:
-        delegate    // Unix Impl
-        {
-            // empty for now :P
-        };
-
-    private static Action PlatformDisableHighResolutionTiming = OperatingSystem.IsWindows() ?
-        delegate    // Windows Impl
-        {
-            winmmTimeEndPeriod(1);
-        }
-		:
-        delegate    // Unix Impl
-        {
-            // empty for now :P
-        };
-
-	public int SpinWaitIterations { get; set; } = 10;
-
     public void Flush()
 	{
 		// Time our wait for the render thread to finish
 		MainThreadWait = ExecuteTimed(() => { while (Volatile.Read(ref DoRender)) Thread.Yield(); });
-		//MainThreadWait = ExecuteTimed(() => SpinWait.SpinUntil(() => !Volatile.Read(ref DoRender)));
 		
 		RenderBuffers.Swap();
 
@@ -234,55 +199,6 @@ public unsafe partial class Renderer
 		
 		return (r, s);
 	}
-
-	private void AppendStyleTransitionSequence(byte ResetMask, byte SetMask, ref Utf8StringWriter<ArrayBufferWriter<byte>> writer)
-	{
-		writer.Append("\u001b[");
-
-		if (ResetMask != 0)
-			AppendResetSequence(ResetMask, ref writer);
-
-		AppendSetSequence(SetMask, ref writer);
-
-		writer.Append('m');
-	}
-	
-	public void AppendResetSequence(byte ResetMask, ref Utf8StringWriter<ArrayBufferWriter<byte>> writer)
-	{
-		writer.Append("\u001b[");
-
-		Span<Style> Codes = stackalloc Style[8];
-
-		StyleHelper.UnpackStyle(ResetMask, ref Codes, out int Count);
-
-		for (int i = 0; i < Count; i++)
-			if ((ResetMask & Codes[i].GetMask()) >= 1)
-			{
-				writer.AppendFormat($"{Codes[i].GetResetCode()}");
-				if (i != Count - 1) writer.Append(';');
-			}
-	}
-	
-	/// <summary>
-	/// Produces a single VT escape sequence of style codes chained together using a bitmask
-	/// </summary>
-	/// <param name="SetMask">The mask to set</param>
-	/// <returns>The resulting VT escape sequence</returns>
-	public void AppendSetSequence(byte SetMask, ref Utf8StringWriter<ArrayBufferWriter<byte>> writer)
-	{
-		writer.Append("\u001b[");
-
-		Span<Style> Codes = stackalloc Style[8];
-
-		StyleHelper.UnpackStyle(SetMask, ref Codes, out int Count);
-
-		for (int i = 0; i < Count; i++)
-			if ((SetMask & Codes[i].GetMask()) >= 1)
-			{
-				writer.AppendFormat($"{Codes[i].GetCode()}");
-				if (i != Count - 1) writer.Append(';');
-			}
-	}
 	
 	private string GetStyleTransitionSequence(byte ResetMask, byte SetMask)
 	{
@@ -334,35 +250,8 @@ public unsafe partial class Renderer
 	}
 }
 
-struct SleepState
-{
-    public double estimate = 0.0015;
-
-    public double mean = 0.0015;
-
-    public double m2 = 0;
-
-    public long count = 1;
-
-    public SleepState()
-    { }
-
-    public static SleepState Default = new();
-}
-
 public static class StyleHelper
-{	
-	// Packs an array of stylecode enums into a single byte
-	public static byte PackStyle(params Style[] StyleCodes)
-	{
-		byte Temp = 0;
-
-		for (int i = 0; i < StyleCodes.Length; i++)
-			Temp = (byte) (Temp | StyleCodes[i].GetMask());
-
-		return Temp;
-	}
-	
+{
 	/// <summary>
 	/// <para>Gets every stylecode enum contained in the packed byte and returns them in "Dest"</para>
 	/// <para>This allows client code to easily prevent heap allocations from parsing packed styles</para>
