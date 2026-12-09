@@ -53,7 +53,7 @@ public partial class Renderer
 		TryModifyPixel(Index, Character, Foreground, Background, (byte) Style);
 	}
 	
-	public void DrawBox(int X, int Y, int Width, int Height, string Title = "")
+	public void DrawBox(int X, int Y, int Width, int Height)
 	{
 		var TopLeftIndex = ScreenIX(X, Y);
 		var TopRightIndex = ScreenIX(X + Width - 1, Y);
@@ -117,9 +117,9 @@ public partial class Renderer
 		}
 	}
 
-	private char[] RenderBlacklist = [ '\n', '\r', '\t' ];
+	private readonly char[] RenderBlacklist = [ '\n', '\r', '\t' ];
 
-	public void DrawPixelBuffer2D(int X, int Y, int BufferWidth, int BufferHeight, in Span<Pixel> Buffer)
+	public void DrawPixelBuffer2D(int X, int Y, int BufferWidth, in Span<Pixel> Buffer)
 	{
 		int StartIndex = ScreenIX(X, Y);
 
@@ -127,10 +127,10 @@ public partial class Renderer
 		{
 			var CurrentPixel = Buffer[i];
 
-			(int OffY, int OffX) Coords = Math.DivRem(i, BufferWidth);
+			(int OffY, int OffX) = Math.DivRem(i, BufferWidth);
 
 			if (!RenderBlacklist.Contains(CurrentPixel.Character))
-				TryModifyPixel(StartIndex + ScreenIX(Coords.OffX, Coords.OffY), CurrentPixel.Character, CurrentPixel.Foreground, CurrentPixel.Background, CurrentPixel.Style);
+				TryModifyPixel(StartIndex + ScreenIX(OffX, OffY), CurrentPixel.Character, CurrentPixel.Foreground, CurrentPixel.Background, CurrentPixel.Style);
 		}
 	}
 
@@ -145,10 +145,8 @@ public partial class Renderer
 		
 		// If we are adding a pixel to a screen location that was already going to be cleared,
 		// then remove that location from the clear list since we are going to overwrite or skip it anyways
-		if (BackBuffer.ToClear.TryGetValue(Index, out Pixel OldPixel))
+		if (BackBuffer.ToClear.Remove(Index, out Pixel OldPixel))
 		{
-			BackBuffer.ToClear.Remove(Index);
-			
 			if (OldPixel == NewPixel)
 				BackBuffer.ToSkip.Add(NewPixel);
 			else
@@ -175,9 +173,9 @@ public struct Run
 
 	public static bool AssumeImplicitForeground
 	{
-		get => field;
+        get;
 
-		set
+        set
 		{
 			field = value;
 			ImplicitColorHandler = value ? Fg : Bg;

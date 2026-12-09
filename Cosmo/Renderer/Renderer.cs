@@ -1,4 +1,4 @@
-﻿using System.Buffers;
+﻿using System.Text;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
@@ -15,46 +15,42 @@ public unsafe partial class Renderer
 
 	public bool FrameRateLimiterEnabled { get; set; } = false;
 
-	public Renderer()
+	public Renderer(int Width, int Height, Action<ReadOnlyMemory<byte>, int> CustomOutputDelegate = null)
 	{
-		Width = Console.WindowWidth;
-		Height = Console.WindowHeight;
+		this.Width = Width;
+		this.Height = Height;
 
 		PrecacheSequences();
 
 		#region Platform-specific Writing Delegates
-		if (OperatingSystem.IsWindows())
-		{
-			var Handle = k32GetStdHandle(-11);
-			
-			PlatformWriteStdout = delegate (ReadOnlyMemory<byte> Buffer, int Length)
-			{
-				using var hBuffer = Buffer.Pin();
-				k32WriteFile(Handle, (byte*) hBuffer.Pointer, (uint) Length, out _, nint.Zero);
-			};
-		}
-		else if (OperatingSystem.IsLinux())
-		{
-			PlatformWriteStdout = delegate (ReadOnlyMemory<byte> Buffer, int Length)
-			{
-				using var hBuffer = Buffer.Pin();
-				libcWrite(1, (byte*) hBuffer.Pointer, (uint) Length);
-			};
-		}
+		if (CustomOutputDelegate is not null)	RendererOutputDelegate = CustomOutputDelegate;
+		else if (OperatingSystem.IsWindows())	RendererOutputDelegate = WindowsStdoutDelegate;
+		else if (OperatingSystem.IsLinux())		RendererOutputDelegate = LinuxStdoutDelegate;
+		#endregion
+
+        #region Renderer Thread Delegates
+        _MTAwaitRenderThreadFinish = MTAwaitRenderThreadFinish;
+
+        _RTAwaitMainThreadFinish = RTAwaitMainThreadFinish;
+        _RTAwaitWriteThreadFinish = RTAwaitWriteThreadFinish;
+        _RTRenderFrame = RTRenderFrame;
+
+        _WTAwaitRenderThreadFinish = WTAwaitRenderThreadFinish;
+        _WTWriteFrame = WTWriteFrame;
         #endregion
 
-        // This sounds kinda british...
-        #region Threading Init
-        ThreadAffinity.PinCurrentThread(0);
+		// This sounds kinda british...
+		#region Threading Init
+		//ThreadAffinity.PinCurrentThread(0);
 
-        RenderThread = new(RenderThreadProc)
+		RenderThread = new(RenderThreadProc)
 		{
 			Name = "Render Thread",
 			IsBackground = true,
 			Priority = ThreadPriority.AboveNormal
 		};
 
-        WriteThread = new(WriteThreadProc)
+		WriteThread = new(WriteThreadProc)
 		{
 			Name = "Write Thread",
 			IsBackground = true,
@@ -63,17 +59,31 @@ public unsafe partial class Renderer
 		
 		RenderThread.Start();
 		WriteThread.Start();
-		#endregion
+        #endregion
 
-		InitScreen();
+        InititalizeTerminal();
 	}
-	
-	private void InitScreen()
-	{
-		Console.Clear();
 
-		// Set up the screen state (set screen to full white on black and reset cursor to home)
-		Console.Write($"\u001b[0m\u001b[38;2;255;255;255m\u001b[48;2;0;0;0m{new string(' ', TotalCellCount)}\u001b[;H");
+	private static readonly nint OutputHandle = OperatingSystem.IsWindows() ? k32GetStdHandle(-11) : 1;
+
+	private static void WindowsStdoutDelegate(ReadOnlyMemory<byte> Buffer, int Length)
+	{
+		using var hBuffer = Buffer.Pin();
+		k32WriteFile(OutputHandle, (byte*) hBuffer.Pointer, (uint) Length, out _, nint.Zero);
+	}
+
+	private static void LinuxStdoutDelegate(ReadOnlyMemory<byte> Buffer, int Length)
+	{
+		using var hBuffer = Buffer.Pin();
+		_ = libcWrite(1, (byte*) hBuffer.Pointer, (uint) Length);
+	}
+
+	private void InititalizeTerminal()
+	{
+		Memory<byte> ClearSequence = new(Encoding.UTF8.GetBytes($"\u001b[0m\u001b[38;2;255;255;255m\u001b[48;2;0;0;0m{new string(' ', TotalCellCount)}\u001b[;H"));
+
+        // Set up the screen state (set screen to full white on black and reset cursor to home)
+        RendererOutputDelegate(ClearSequence, ClearSequence.Length);
 		
 		// Set up render state
 		LastPixel = new(0, ' ', Color24.White, Color24.Black, 0);
@@ -86,7 +96,7 @@ public unsafe partial class Renderer
 	/// <param name="NewHeight">The new height</param>
 	public void Resize(int NewWidth = 0, int NewHeight = 0)
 	{
-		while (Volatile.Read(ref DoRender));
+		while (Volatile.Read(ref RenderThreadRunning));
 
 		if (NewWidth == 0)
 			NewWidth = Console.WindowWidth;
@@ -107,7 +117,7 @@ public unsafe partial class Renderer
 		BackBuffer.ToClear.Clear();
 		BackBuffer.ToSkip.Clear();
 
-		InitScreen();
+		InititalizeTerminal();
 	}
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -139,21 +149,29 @@ public unsafe partial class Renderer
 		return Stopwatch.GetElapsedTime(start);
 	}
 
-    public void Flush()
+	private readonly Action _MTAwaitRenderThreadFinish;
+
+	private void MTAwaitRenderThreadFinish()
+	{
+		while (Volatile.Read(ref RenderThreadRunning))
+			Thread.Yield();
+	}
+
+	public void Flush()
 	{
 		// Time our wait for the render thread to finish
-		MainThreadWait = ExecuteTimed(() => { while (Volatile.Read(ref DoRender)) Thread.Yield(); });
+		MainThreadWait = ExecuteTimed(_MTAwaitRenderThreadFinish);
 		
 		RenderBuffers.Swap();
 
-		Volatile.Write(ref DoRender, true);
+		Volatile.Write(ref RenderThreadRunning, true);
 
 		BackBuffer.ToClear.Clear();
 		BackBuffer.ToDraw.Clear();
 		BackBuffer.ToSkip.Clear();
 		
-		// Accessing FrontBuffer from the main thread would otherwise be wrong
-		// But, we are only reading from it here - so it should be fine
+		//// Accessing FrontBuffer from the main thread would otherwise be wrong
+		//// But, we are only reading from it here - so it should be fine
 		
 		foreach (var p in FrontBuffer.ToSkip) BackBuffer.ToClear[p.Index] = p;
 		foreach (var p in FrontBuffer.ToDraw) BackBuffer.ToClear[p.Key] = p.Value;
@@ -169,10 +187,11 @@ public unsafe partial class Renderer
 		FrontBuffer.ToDraw.Clear();
 		FrontBuffer.ToSkip.Clear();
 
-		InitScreen();
+		InititalizeTerminal();
 	}
 
-	private readonly string[,] StyleTransitionSequences = new string[256,256];
+	// Every possible combination of style transition is precomputed and pre-encoded to UTF8
+	private readonly Memory<byte>[,] StyleTransitionSequences = new Memory<byte>[256,256];
 
 	private void PrecacheSequences()
 	{
@@ -200,7 +219,7 @@ public unsafe partial class Renderer
 		return (r, s);
 	}
 	
-	private string GetStyleTransitionSequence(byte ResetMask, byte SetMask)
+	private byte[] GetStyleTransitionSequence(byte ResetMask, byte SetMask)
 	{
 		string temp = "\u001b[";
 
@@ -212,7 +231,7 @@ public unsafe partial class Renderer
 		temp = temp.TrimEnd(';');
 		temp += 'm';
 		
-		return temp;
+		return Encoding.UTF8.GetBytes(temp);
 	}
 	
 	private string GetSetSequence(byte SetMask)
@@ -225,9 +244,7 @@ public unsafe partial class Renderer
 
 		for (int i = 0; i < Count; i++)
 			if ((SetMask & Codes[i].GetMask()) >= 1)
-			{
 				temp += $"{Codes[i].GetCode()};";
-			}
 
 		return temp;
 	}

@@ -1,8 +1,6 @@
-﻿using System.Text.Unicode;
+﻿namespace Cosmo;
 
-namespace Cosmo;
-
-public readonly struct Color24(byte Red, byte Green, byte Blue)
+public readonly struct Color24(byte Red, byte Green, byte Blue) : IEquatable<Color24>
 {
 	public byte R => (byte) (_hash >> 16);
 
@@ -14,34 +12,23 @@ public readonly struct Color24(byte Red, byte Green, byte Blue)
 	// Red -> Green -> Blue
 	private readonly int _hash = Red << 16 | Green << 8 | Blue;
 
-	public void AsForegroundVT(Span<byte> buffer, out int written)
-	{
-		if (!Utf8.TryWrite(buffer, $"\u001b[38;2;{R};{G};{B}m", out written))
-			throw new InvalidOperationException("Failed to write foreground color sequence");
-	}
-	public void AsBackgroundVT(Span<byte> buffer, out int written)
-	{
-		if (!Utf8.TryWrite(buffer, $"\u001b[48;2;{R};{G};{B}m", out written))
-			throw new InvalidOperationException("Failed to write background color sequence");
-	}
-
-	public static bool operator==(Color24 first, Color24 second) => first.GetHashCode() == second.GetHashCode();
+	public static bool operator==(Color24 first, Color24 second) => first._hash == second._hash;
 	
-	public static bool operator!=(Color24 first, Color24 second) => first.GetHashCode() != second.GetHashCode();
-	
-	//public static bool Equals(Color24 x, Color24 y) => x.Red == y.Red && x.Green == y.Green && x.Blue == y.Blue;
-	
-	public override bool Equals(object obj) => GetHashCode() == obj.GetHashCode();
+	public static bool operator!=(Color24 first, Color24 second) => first._hash != second._hash;
 
-	public override int GetHashCode() => _hash;
+    public override int GetHashCode() => _hash;
 
-	#region Hardcoded Colors
-	/// <summary>
-	/// Generated using AI, sue me.
-	/// </summary>
+    public bool Equals(Color24 other) => _hash == other._hash;
 
-	// Common basics
-	public static readonly Color24 White = new(255, 255, 255);
+    public override bool Equals(object obj) => obj is Color24 other && Equals(other);
+
+    #region Hardcoded Colors
+    /// <summary>
+    /// Generated using AI, sue me.
+    /// </summary>
+
+    // Common basics
+    public static readonly Color24 White = new(255, 255, 255);
 	public static readonly Color24 Black = new(0, 0, 0);
 	public static readonly Color24 Gray = new(128, 128, 128);
 	public static readonly Color24 LightGray = new(211, 211, 211); // pale neutral gray
@@ -148,5 +135,5 @@ public readonly struct Color24(byte Red, byte Green, byte Blue)
 	// Aliases for clarity (descriptive alternate names)
 	public static readonly Color24 PinkishOrange = Coral; // describes Coral
 	public static readonly Color24 SoftPeach = PeachPuff; // describes PeachPuff
-	#endregion
+    #endregion
 }

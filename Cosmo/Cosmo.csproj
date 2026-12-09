@@ -12,10 +12,6 @@
 	
 	<PackageIcon>icon.png</PackageIcon>
   </PropertyGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Collections.Pooled" Version="1.0.82" />
-  </ItemGroup>
   
   <PropertyGroup>
   	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>

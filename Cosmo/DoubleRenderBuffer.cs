@@ -1,28 +1,25 @@
-﻿
-using Collections.Pooled;
-
-namespace Cosmo;
+﻿namespace Cosmo;
 
 internal class RenderBuffer
 {
 	// Contains 
-	internal PooledDictionary<int, Pixel> ToClear { get; private set; }
+	internal Dictionary<int, Pixel> ToClear { get; private set; }
 
 	/// <summary>
 	/// Contains pixels currently on the screen that will persist to the next frame
 	/// </summary>
-	internal PooledList<Pixel> ToSkip { get; private set; }
+	internal List<Pixel> ToSkip { get; private set; }
 	
 	/// <summary>
 	/// Contains pixels not currently on the screen that will be drawn for next frame
 	/// </summary>
-	internal PooledDictionary<int, Pixel> ToDraw { get; private set; }
+	internal Dictionary<int, Pixel> ToDraw { get; private set; }
 	
 	internal RenderBuffer(int Capacity)
 	{
-		ToClear = new(Capacity, ClearMode.Never);
-		ToSkip = new(Capacity, ClearMode.Never);
-		ToDraw = new(Capacity, ClearMode.Never);
+		ToClear = [with(Capacity)];
+		ToSkip = [with(Capacity)];
+		ToDraw = [with(Capacity)];
 	}
 }
 

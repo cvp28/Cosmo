@@ -6,22 +6,33 @@ namespace Cosmo;
 /// </summary>
 internal class DoubleFrameBuffer
 {
-	private readonly Memory<byte> _FrameBuffer1;
-	private readonly Memory<byte> _FrameBuffer2;
-	
-	internal Memory<byte> FrontBuffer { get; private set; }
-	internal Memory<byte> BackBuffer { get; set; }
+	private const int InitialBufferSize = 512;
+	private const int BufferGrowthFactor = 2;
+
+    private Memory<byte> _FrameBuffer1;
+	private Memory<byte> _FrameBuffer2;
+
+	internal Memory<byte> FrontBuffer;
+	internal Memory<byte> BackBuffer;
 
 	internal int RendererWritten = 0;
 	
 	internal DoubleFrameBuffer()
 	{
-		_FrameBuffer1 = new(new byte[2048], 0, 2048);
-		_FrameBuffer2 = new(new byte[2048], 0, 2048);
+		_FrameBuffer1 = new byte[InitialBufferSize];
+		_FrameBuffer2 = new byte[InitialBufferSize];
 
 		FrontBuffer = _FrameBuffer1;
 		BackBuffer = _FrameBuffer2;
 	}
 	
 	internal void Swap() => (FrontBuffer, BackBuffer) = (BackBuffer, FrontBuffer);
+
+	internal void GrowBackBuffer()
+	{
+        Memory<byte> NewBuffer = new byte[BackBuffer.Length * BufferGrowthFactor];
+
+        BackBuffer.Span.CopyTo(NewBuffer.Span);
+        BackBuffer = NewBuffer;
+    }
 }
