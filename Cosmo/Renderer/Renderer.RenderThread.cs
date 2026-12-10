@@ -38,8 +38,6 @@ public partial class Renderer
 		var InitialPixelState = LastPixel;
 
 	retry:
-		var before = GC.GetAllocatedBytesForCurrentThread();
-
         int Written = 0;
 		LastPixel = InitialPixelState;
 		var BackBuffer = WriteBuffers.BackBuffer.Span;
@@ -77,9 +75,6 @@ public partial class Renderer
 
 		if (FrameRateLimiterEnabled)
 			Thread.Sleep(10);
-
-		var after = GC.GetAllocatedBytesForCurrentThread();
-		Interlocked.Add(ref _RenderThreadAllocationsBytes, after - before);
     }
 
 	private void RenderThreadProc()
@@ -87,8 +82,14 @@ public partial class Renderer
 		//ThreadAffinity.PinCurrentThread(1);
 
 	loop_start:
+		var before = GC.GetAllocatedBytesForCurrentThread();
+
 		RenderThreadMTWait = ExecuteTimed(_RTAwaitMainThreadFinish);
 		RenderThreadElapsed = ExecuteTimed(_RTRenderFrame);
+
+		var after = GC.GetAllocatedBytesForCurrentThread();
+		Interlocked.Add(ref _RenderThreadAllocationsBytes, after - before);
+
 		goto loop_start;
 	}
 

@@ -25,16 +25,11 @@ public partial class Renderer
 
 	private void WTWriteFrame()
 	{
-        var before = GC.GetAllocatedBytesForCurrentThread();
-
         RendererOutputDelegate(WriteBuffers.FrontBuffer, WriteBuffers.RendererWritten);
         Volatile.Write(ref WriteThreadRunning, false);
 
         if (FrameRateLimiterEnabled)
             Thread.Sleep(10);
-
-        var after = GC.GetAllocatedBytesForCurrentThread();
-        Interlocked.Add(ref _WriteThreadAllocationsBytes, after - before);
     }
 
     private void WriteThreadProc()
@@ -42,8 +37,13 @@ public partial class Renderer
         //ThreadAffinity.PinCurrentThread(2);
 
     loop_start:
+		var before = GC.GetAllocatedBytesForCurrentThread();
+
 		WriteThreadWait = ExecuteTimed(_WTAwaitRenderThreadFinish);
 		WriteThreadElapsed = ExecuteTimed(_WTWriteFrame);
+
+		var after = GC.GetAllocatedBytesForCurrentThread();
+		Interlocked.Add(ref _WriteThreadAllocationsBytes, after - before);
 		goto loop_start;
 	}
 }

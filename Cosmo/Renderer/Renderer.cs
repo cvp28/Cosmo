@@ -170,8 +170,8 @@ public unsafe partial class Renderer
 		BackBuffer.ToDraw.Clear();
 		BackBuffer.ToSkip.Clear();
 		
-		//// Accessing FrontBuffer from the main thread would otherwise be wrong
-		//// But, we are only reading from it here - so it should be fine
+		// Accessing FrontBuffer from the main thread would otherwise be wrong
+		// But, we are only reading from it here, so it should be fine
 		
 		foreach (var p in FrontBuffer.ToSkip) BackBuffer.ToClear[p.Index] = p;
 		foreach (var p in FrontBuffer.ToDraw) BackBuffer.ToClear[p.Key] = p.Value;
