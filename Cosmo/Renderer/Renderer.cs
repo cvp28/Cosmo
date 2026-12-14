@@ -15,7 +15,9 @@ public unsafe partial class Renderer
 
 	public bool FrameRateLimiterEnabled { get; set; } = false;
 
-	public Renderer(int Width, int Height, Action<ReadOnlyMemory<byte>, int> CustomOutputDelegate = null)
+	public delegate void OutputDelegate(ReadOnlyMemory<byte> Buffer, int Length);
+
+	public Renderer(int Width, int Height, OutputDelegate CustomOutputDelegate = null)
 	{
 		this.Width = Width;
 		this.Height = Height;
@@ -86,7 +88,7 @@ public unsafe partial class Renderer
         RendererOutputDelegate(ClearSequence, ClearSequence.Length);
 		
 		// Set up render state
-		LastPixel = new(0, ' ', Color24.White, Color24.Black, 0);
+		LastPixel = new(0, (Rune) ' ', Color24.White, Color24.Black, 0);
 	}
 	
 	/// <summary>

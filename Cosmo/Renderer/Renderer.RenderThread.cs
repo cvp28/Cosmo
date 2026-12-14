@@ -1,4 +1,5 @@
-﻿using System.Text.Unicode;
+﻿using System.Text;
+using System.Text.Unicode;
 
 namespace Cosmo;
 
@@ -47,7 +48,7 @@ public partial class Renderer
 
 		foreach (var kvp in RenderBuffers.FrontBuffer.ToClear)
 		{
-			var NewPixel = new Pixel(kvp.Key, ' ', DefaultForeground, DefaultBackground, 0);
+			var NewPixel = new Pixel(kvp.Key, (Rune) ' ', DefaultForeground, DefaultBackground, 0);
 			if (!RenderPixel(ref BackBuffer, in NewPixel, ref Written))
 			{
 				WriteBuffers.GrowBackBuffer();

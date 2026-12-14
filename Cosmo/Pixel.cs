@@ -1,18 +1,22 @@
 ﻿
+using System.Runtime.InteropServices;
+using System.Text;
+
 namespace Cosmo;
 
+[StructLayout(LayoutKind.Auto)]
 public readonly struct Pixel
 {
 	public readonly int Index;
 	
-	public readonly char Character;
+	public readonly Rune Character;
 
 	public readonly Color24 Foreground;
 	public readonly Color24 Background;
 	
 	public readonly byte Style;
 	
-	internal Pixel(int Index, char Character, Color24 Foreground, Color24 Background, byte Style)
+	public Pixel(int Index, Rune Character, Color24 Foreground, Color24 Background, byte Style)
 	{
 		this.Index = Index;
 		this.Character = Character;

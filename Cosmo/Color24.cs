@@ -1,5 +1,8 @@
-﻿namespace Cosmo;
+﻿using System.Runtime.InteropServices;
 
+namespace Cosmo;
+
+[StructLayout(LayoutKind.Auto)]
 public readonly struct Color24(byte Red, byte Green, byte Blue) : IEquatable<Color24>
 {
 	public byte R => (byte) (_hash >> 16);

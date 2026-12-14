@@ -7,7 +7,7 @@ public partial class Renderer
 
 	private readonly DoubleFrameBuffer WriteBuffers = new();
 
-	private readonly Action<ReadOnlyMemory<byte>, int> RendererOutputDelegate;
+	private readonly OutputDelegate RendererOutputDelegate;
 
 	public TimeSpan WriteThreadElapsed { get; private set; }
 

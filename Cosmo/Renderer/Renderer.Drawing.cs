@@ -1,4 +1,6 @@
 ﻿
+using System.Text;
+
 namespace Cosmo;
 
 public partial class Renderer
@@ -39,15 +41,22 @@ public partial class Renderer
 
 	public void WriteAt(int X, int Y, string Text) => WriteAt(X, Y, Text, DefaultForeground, DefaultBackground, Style.None);
 	
-	public void WriteAt(int X, int Y, char Character) => WriteAt(X, Y, Character, DefaultForeground, DefaultBackground, Style.None);
+	public void WriteAt(int X, int Y, Rune Character) => WriteAt(X, Y, Character, DefaultForeground, DefaultBackground, Style.None);
 	
 	public void WriteAt(int X, int Y, string Text, Color24 Foreground, Color24 Background, Style Style)
 	{
-		for (int i = 0; i < Text.Length; i++)
-			WriteAt(X + i, Y, Text[i], Foreground, Background, Style);
+		int i = 0;
+		foreach (var rune in Text.EnumerateRunes())
+		{
+			WriteAt(X + i, Y, rune, Foreground, Background, Style);
+			i++;
+		}
+
+		//	for (int i = 0; i < Text.Length; i++)
+		//		WriteAt(X + i, Y, (Rune) Text[i], Foreground, Background, Style);
 	}
 	
-	public void WriteAt(int X, int Y, char Character, Color24 Foreground, Color24 Background, Style Style)
+	public void WriteAt(int X, int Y, Rune Character, Color24 Foreground, Color24 Background, Style Style)
 	{
 		int Index = ScreenIX(X, Y);
 		TryModifyPixel(Index, Character, Foreground, Background, (byte) Style);
@@ -60,18 +69,18 @@ public partial class Renderer
 		var BottomLeftIndex = ScreenIX(X, Y + Height - 1);
 		var BottomRightIndex = ScreenIX(X + Width - 1, Y + Height - 1);
 		
-		TryModifyPixel(TopLeftIndex, '╭', Color24.White, Color24.Black, 0);
-		TryModifyPixel(TopRightIndex, '╮', Color24.White, Color24.Black, 0);
-		TryModifyPixel(BottomLeftIndex, '╰', Color24.White, Color24.Black, 0);
-		TryModifyPixel(BottomRightIndex, '╯', Color24.White, Color24.Black, 0);
+		TryModifyPixel(TopLeftIndex, (Rune) '╭', Color24.White, Color24.Black, 0);
+		TryModifyPixel(TopRightIndex, (Rune) '╮', Color24.White, Color24.Black, 0);
+		TryModifyPixel(BottomLeftIndex, (Rune) '╰', Color24.White, Color24.Black, 0);
+		TryModifyPixel(BottomRightIndex, (Rune) '╯', Color24.White, Color24.Black, 0);
 		
 		for (int i = 0; i < Width - 2; i++)
 		{
 			var TopIndex = ScreenIX(X + 1 + i, Y);
 			var BottomIndex = ScreenIX(X + 1 + i, Y + Height - 1);
 			
-			TryModifyPixel(TopIndex, '─', Color24.White, Color24.Black, 0);
-			TryModifyPixel(BottomIndex, '─', Color24.White, Color24.Black, 0);
+			TryModifyPixel(TopIndex, (Rune) '─', Color24.White, Color24.Black, 0);
+			TryModifyPixel(BottomIndex, (Rune) '─', Color24.White, Color24.Black, 0);
 		}
 		
 		for (int i = 1; i < Height - 1; i++)
@@ -79,8 +88,8 @@ public partial class Renderer
 			var NextLeftIndex = ScreenIX(X, Y + i);
 			var NextRightIndex = ScreenIX(X + Width - 1, Y + i);
 			
-			TryModifyPixel(NextLeftIndex, '│', Color24.White, Color24.Black, 0);
-			TryModifyPixel(NextRightIndex, '│', Color24.White, Color24.Black, 0);
+			TryModifyPixel(NextLeftIndex, (Rune) '│', Color24.White, Color24.Black, 0);
+			TryModifyPixel(NextRightIndex, (Rune) '│', Color24.White, Color24.Black, 0);
 		}
 	}
 	
@@ -98,7 +107,7 @@ public partial class Renderer
 		int err = (x_diff > y_diff ? x_diff : -y_diff) / 2;
 		while (true)
 		{
-			TryModifyPixel(ScreenIX(x1, y1), '*', Color24.White, Color24.Black, 0);
+			TryModifyPixel(ScreenIX(x1, y1), (Rune) '*', Color24.White, Color24.Black, 0);
 			if (x1 == x2 && y1 == y2)
 			{
 				break;
@@ -117,7 +126,7 @@ public partial class Renderer
 		}
 	}
 
-	private readonly char[] RenderBlacklist = [ '\n', '\r', '\t' ];
+	private readonly Rune[] RenderBlacklist = [ (Rune) '\n', (Rune) '\r', (Rune) '\t' ];
 
 	public void DrawPixelBuffer2D(int X, int Y, int BufferWidth, in Span<Pixel> Buffer)
 	{
@@ -135,10 +144,10 @@ public partial class Renderer
 	}
 
 	// Entry point for modifying the screen
-	private void TryModifyPixel(int Index, char Character, Color24 Foreground, Color24 Background, byte StyleMask)
+	private void TryModifyPixel(int Index, Rune Character, Color24 Foreground, Color24 Background, byte StyleMask)
 	{
 		// If this space is not actually going to be visible, cull it
-		if (char.IsWhiteSpace(Character) && Background == DefaultBackground && StyleMask == 0)
+		if (Rune.IsWhiteSpace(Character) && Background == DefaultBackground && StyleMask == 0)
 			return;
 		
 		var NewPixel = new Pixel(Index, Character, Foreground, Background, StyleMask);

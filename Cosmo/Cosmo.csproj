@@ -15,9 +15,26 @@
   
   <PropertyGroup>
   	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  	<GeneratePackageOnBuild>True</GeneratePackageOnBuild>
+  	<Title>Cosmo</Title>
+  	<PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
+    <IsAotCompatible>True</IsAotCompatible>
+    <IsTrimmable>False</IsTrimmable>
+  </PropertyGroup>
+  
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
+    <IsAotCompatible>True</IsAotCompatible>
+    <IsTrimmable>False</IsTrimmable>
   </PropertyGroup>
   
   <ItemGroup>
+	<None Include="..\README.md">
+	  <Pack>True</Pack>
+	  <PackagePath>\</PackagePath>
+	</None>
 	<None Include="icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
 </Project>
