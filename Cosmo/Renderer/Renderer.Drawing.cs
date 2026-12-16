@@ -9,7 +9,7 @@ public partial class Renderer
 	public Color24 DefaultBackground { get; set; } = Color24.Black;
 	
 	// Experimental "Run-based" writing API
-	public void WriteAt(int X, int Y, params Run[] Runs)
+	public void WriteAt(int X, int Y, params ReadOnlySpan<Run> Runs)
 	{
 		int CurrentX = X;
 
