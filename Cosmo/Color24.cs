@@ -25,10 +25,12 @@ public readonly struct Color24(byte Red, byte Green, byte Blue) : IEquatable<Col
 
     public override bool Equals(object obj) => obj is Color24 other && Equals(other);
 
-    #region Hardcoded Colors
-    /// <summary>
-    /// Generated using AI, sue me.
-    /// </summary>
+	#region Hardcoded Colors
+	/// <summary>
+	/// Generated using AI, sue me.
+	/// </summary>
+
+	public static Color24 RandomColor => new((byte) Random.Shared.Next(0, 256), (byte) Random.Shared.Next(0, 256), (byte) Random.Shared.Next(0, 256));
 
     // Common basics
     public static readonly Color24 White = new(255, 255, 255);

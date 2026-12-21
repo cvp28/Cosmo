@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Cosmo;
 
-public partial class Renderer
+public partial class RendererBase
 {
 	public Color24 DefaultForeground { get; set; } = Color24.White;
 	public Color24 DefaultBackground { get; set; } = Color24.Black;
@@ -51,23 +51,20 @@ public partial class Renderer
 			WriteAt(X + i, Y, rune, Foreground, Background, Style);
 			i++;
 		}
-
-		//	for (int i = 0; i < Text.Length; i++)
-		//		WriteAt(X + i, Y, (Rune) Text[i], Foreground, Background, Style);
 	}
 	
 	public void WriteAt(int X, int Y, Rune Character, Color24 Foreground, Color24 Background, Style Style)
 	{
-		int Index = ScreenIX(X, Y);
+		int Index = ScreenToIndex(X, Y);
 		TryModifyPixel(Index, Character, Foreground, Background, (byte) Style);
 	}
 	
 	public void DrawBox(int X, int Y, int Width, int Height)
 	{
-		var TopLeftIndex = ScreenIX(X, Y);
-		var TopRightIndex = ScreenIX(X + Width - 1, Y);
-		var BottomLeftIndex = ScreenIX(X, Y + Height - 1);
-		var BottomRightIndex = ScreenIX(X + Width - 1, Y + Height - 1);
+		var TopLeftIndex = ScreenToIndex(X, Y);
+		var TopRightIndex = ScreenToIndex(X + Width - 1, Y);
+		var BottomLeftIndex = ScreenToIndex(X, Y + Height - 1);
+		var BottomRightIndex = ScreenToIndex(X + Width - 1, Y + Height - 1);
 		
 		TryModifyPixel(TopLeftIndex, (Rune) '╭', Color24.White, Color24.Black, 0);
 		TryModifyPixel(TopRightIndex, (Rune) '╮', Color24.White, Color24.Black, 0);
@@ -76,8 +73,8 @@ public partial class Renderer
 		
 		for (int i = 0; i < Width - 2; i++)
 		{
-			var TopIndex = ScreenIX(X + 1 + i, Y);
-			var BottomIndex = ScreenIX(X + 1 + i, Y + Height - 1);
+			var TopIndex = ScreenToIndex(X + 1 + i, Y);
+			var BottomIndex = ScreenToIndex(X + 1 + i, Y + Height - 1);
 			
 			TryModifyPixel(TopIndex, (Rune) '─', Color24.White, Color24.Black, 0);
 			TryModifyPixel(BottomIndex, (Rune) '─', Color24.White, Color24.Black, 0);
@@ -85,8 +82,8 @@ public partial class Renderer
 		
 		for (int i = 1; i < Height - 1; i++)
 		{
-			var NextLeftIndex = ScreenIX(X, Y + i);
-			var NextRightIndex = ScreenIX(X + Width - 1, Y + i);
+			var NextLeftIndex = ScreenToIndex(X, Y + i);
+			var NextRightIndex = ScreenToIndex(X + Width - 1, Y + i);
 			
 			TryModifyPixel(NextLeftIndex, (Rune) '│', Color24.White, Color24.Black, 0);
 			TryModifyPixel(NextRightIndex, (Rune) '│', Color24.White, Color24.Black, 0);
@@ -107,7 +104,7 @@ public partial class Renderer
 		int err = (x_diff > y_diff ? x_diff : -y_diff) / 2;
 		while (true)
 		{
-			TryModifyPixel(ScreenIX(x1, y1), (Rune) '*', Color24.White, Color24.Black, 0);
+			TryModifyPixel(ScreenToIndex(x1, y1), (Rune) '*', Color24.White, Color24.Black, 0);
 			if (x1 == x2 && y1 == y2)
 			{
 				break;
@@ -130,7 +127,7 @@ public partial class Renderer
 
 	public void DrawPixelBuffer2D(int X, int Y, int BufferWidth, in Span<Pixel> Buffer)
 	{
-		int StartIndex = ScreenIX(X, Y);
+		int StartIndex = ScreenToIndex(X, Y);
 
 		for (int i = 0; i < Buffer.Length; i++)
 		{
@@ -139,34 +136,8 @@ public partial class Renderer
 			(int OffY, int OffX) = Math.DivRem(i, BufferWidth);
 
 			if (!RenderBlacklist.Contains(CurrentPixel.Character))
-				TryModifyPixel(StartIndex + ScreenIX(OffX, OffY), CurrentPixel.Character, CurrentPixel.Foreground, CurrentPixel.Background, CurrentPixel.Style);
+				TryModifyPixel(StartIndex + ScreenToIndex(OffX, OffY), CurrentPixel.Character, CurrentPixel.Foreground, CurrentPixel.Background, CurrentPixel.Style);
 		}
-	}
-
-	// Entry point for modifying the screen
-	private void TryModifyPixel(int Index, Rune Character, Color24 Foreground, Color24 Background, byte StyleMask)
-	{
-		// If this space is not actually going to be visible, cull it
-		if (Rune.IsWhiteSpace(Character) && Background == DefaultBackground && StyleMask == 0)
-			return;
-		
-		var NewPixel = new Pixel(Index, Character, Foreground, Background, StyleMask);
-		
-		// If we are adding a pixel to a screen location that was already going to be cleared,
-		// then remove that location from the clear list since we are going to overwrite or skip it anyways
-		if (BackBuffer.ToClear.Remove(Index, out Pixel OldPixel))
-		{
-			if (OldPixel == NewPixel)
-				BackBuffer.ToSkip.Add(NewPixel);
-			else
-				BackBuffer.ToDraw[Index] = NewPixel;
-		}
-		else
-		{
-			BackBuffer.ToDraw[Index] = NewPixel;
-		}
-		
-		return;
 	}
 }
 

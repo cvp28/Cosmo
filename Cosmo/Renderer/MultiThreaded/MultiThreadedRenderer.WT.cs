@@ -1,13 +1,11 @@
 ﻿namespace Cosmo;
 
-public partial class Renderer
+public partial class MultiThreadedRenderer
 {
 	private readonly Thread WriteThread;
 	private bool WriteThreadRunning = false;
 
 	private readonly DoubleFrameBuffer WriteBuffers = new();
-
-	private readonly OutputDelegate RendererOutputDelegate;
 
 	public TimeSpan WriteThreadElapsed { get; private set; }
 
@@ -20,7 +18,10 @@ public partial class Renderer
     private void WTAwaitRenderThreadFinish()
 	{
         while (!Volatile.Read(ref WriteThreadRunning))
-            Thread.Yield();
+		{
+			if (Volatile.Read(ref Quit)) return;
+			Thread.Yield();
+		}
     }
 
 	private void WTWriteFrame()
@@ -34,12 +35,12 @@ public partial class Renderer
 
     private void WriteThreadProc()
 	{
-        //ThreadAffinity.PinCurrentThread(2);
-
     loop_start:
 		var before = GC.GetAllocatedBytesForCurrentThread();
 
 		WriteThreadWait = ExecuteTimed(_WTAwaitRenderThreadFinish);
+		if (Volatile.Read(ref Quit)) return;
+
 		WriteThreadElapsed = ExecuteTimed(_WTWriteFrame);
 
 		var after = GC.GetAllocatedBytesForCurrentThread();

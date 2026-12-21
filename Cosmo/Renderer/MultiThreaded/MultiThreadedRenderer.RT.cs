@@ -3,7 +3,7 @@ using System.Text.Unicode;
 
 namespace Cosmo;
 
-public partial class Renderer
+public partial class MultiThreadedRenderer
 {
 	private readonly Thread RenderThread;
 	private bool RenderThreadRunning = false;
@@ -25,13 +25,19 @@ public partial class Renderer
     private void RTAwaitMainThreadFinish()
 	{
 		while (!Volatile.Read(ref RenderThreadRunning))
+		{
+			if (Volatile.Read(ref Quit)) return;
 			Thread.Yield();
+		}
 	}
 
 	private void RTAwaitWriteThreadFinish()
 	{
 		while (Volatile.Read(ref WriteThreadRunning))
+		{
+			if (Volatile.Read(ref Quit)) return;
 			Thread.Yield();
+		}
 	}
 
 	private void RTRenderFrame()
@@ -42,9 +48,6 @@ public partial class Renderer
         int Written = 0;
 		LastPixel = InitialPixelState;
 		var BackBuffer = WriteBuffers.BackBuffer.Span;
-
-		//	var clearEnumerator = RenderBuffers.FrontBuffer.ToClear.Keys.GetEnumerator();
-		//	var drawEnumerator = RenderBuffers.FrontBuffer.ToDraw.Values.GetEnumerator();
 
 		foreach (var kvp in RenderBuffers.FrontBuffer.ToClear)
 		{
@@ -67,6 +70,7 @@ public partial class Renderer
 		}
 
 		RenderThreadWTWait = ExecuteTimed(_RTAwaitWriteThreadFinish);
+		if (Volatile.Read(ref Quit)) return;
 
 		WriteBuffers.RendererWritten = Written;
 		WriteBuffers.Swap();
@@ -80,12 +84,12 @@ public partial class Renderer
 
 	private void RenderThreadProc()
 	{
-		//ThreadAffinity.PinCurrentThread(1);
-
 	loop_start:
 		var before = GC.GetAllocatedBytesForCurrentThread();
 
 		RenderThreadMTWait = ExecuteTimed(_RTAwaitMainThreadFinish);
+		if (Volatile.Read(ref Quit)) return;
+
 		RenderThreadElapsed = ExecuteTimed(_RTRenderFrame);
 
 		var after = GC.GetAllocatedBytesForCurrentThread();
@@ -93,9 +97,6 @@ public partial class Renderer
 
 		goto loop_start;
 	}
-
-	private Pixel LastPixel;
-	private int GetY(int Index) => Index / Width;
 
 	private bool RenderPixel(ref Span<byte> BackBuffer, in Pixel NewPixel, ref int Written)
 	{
